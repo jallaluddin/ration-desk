@@ -1,7 +1,8 @@
 "use client";
 
-import { useState } from "react";
-import { createRationDesk, ITEMS, type Item } from "@/lib/ration-desk";
+import { useEffect, useState } from "react";
+import { ITEMS, type Item } from "@/lib/ration-desk";
+import { useDesk } from "@/components/use-desk";
 
 const UNITS: Record<Item, string> = {
   flour: "kg",
@@ -28,7 +29,7 @@ function capitalise(item: string): string {
 }
 
 export default function StockPage() {
-  const [desk] = useState(() => createRationDesk());
+  const { desk, save } = useDesk();
   const [stock, setStock] = useState<Record<Item, number>>(() => desk.getStock());
   const [lowStock, setLowStock] = useState<Item[]>(() => desk.getLowStockItems());
   const [item, setItem] = useState<Item>("flour");
@@ -39,6 +40,12 @@ export default function StockPage() {
     setStock(desk.getStock());
     setLowStock(desk.getLowStockItems());
   }
+
+  // The saved desk arrives after mount; show its stock when it does.
+  useEffect(() => {
+    setStock(desk.getStock());
+    setLowStock(desk.getLowStockItems());
+  }, [desk]);
 
   function handleSubmit(e: React.FormEvent): void {
     e.preventDefault();
@@ -58,6 +65,7 @@ export default function StockPage() {
 
     setMessage({ ok: true, text: `Added ${qty} ${UNITS[item]} of ${item}.` });
     setQuantity("");
+    save();
     refresh();
   }
 

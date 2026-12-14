@@ -57,6 +57,60 @@ export type RationDesk = {
   getData(): DeskData;
 };
 
+/** One saved ration: the slip, family, package, date and optional desk details (R21). */
+type DistributionRecord = {
+  slip: string;
+  cnic: string;
+  package: Record<Item, number>;
+  date: string;
+  time?: string;
+  volunteer?: string;
+};
+
+/**
+ * Issues the next slip for a month in the form RD-YYYYMM-NNNN (R21).
+ * The sequence starts at 0001 each month and only advances on a successful ration.
+ */
+function issueSlip(month: string, slipCounters: Record<string, number>): string {
+  const sequence = (slipCounters[month] ?? 0) + 1;
+  slipCounters[month] = sequence;
+  return `RD-${month}-${String(sequence).padStart(4, "0")}`;
+}
+
+/**
+ * Finds this family's earlier ration in the same PKT calendar month (R18).
+ * `month` is "YYYY-MM". Returns the earlier distribution or nothing.
+ */
+function hasReceivedThisMonth(
+  distributions: DistributionRecord[],
+  cnic: string,
+  month: string
+): DistributionRecord | undefined {
+  return distributions.find(
+    (record) => record.cnic === cnic && record.date.slice(0, 7) === month
+  );
+}
+
+/** The package for a family size: Small for 1 to 4 members, Large for 5 to 20 (R19). */
+function getPackageForSize(members: number): Record<Item, number> {
+  if (members >= 5) {
+    return { flour: 20, rice: 10, sugar: 4, oil: 4, daal: 4 };
+  }
+  return { flour: 10, rice: 5, sugar: 2, oil: 2, daal: 2 };
+}
+
+/**
+ * Checks every one of the five items before a distribution (R19).
+ * All-or-nothing: returns the list of short items when any item is not enough.
+ */
+function hasEnoughStock(
+  rPackage: Record<Item, number>,
+  stock: Record<Item, number>
+): { enough: true } | { enough: false; shortItems: Item[] } {
+  const shortItems = ITEMS.filter((item) => (stock[item] || 0) < rPackage[item]);
+  return shortItems.length === 0 ? { enough: true } : { enough: false, shortItems };
+}
+
 /**
  * Creates a new ration desk with initial state.
  * If saved data is provided, the desk continues from that state.
@@ -89,8 +143,11 @@ export function createRationDesk(saved?: DeskData): RationDesk {
   // Simple in-memory family store
   const families: Record<string, Family> = (saved as any)?.families || {};
 
-  // Simple in-memory slip counter
-  const slips: Record<string, number> = (saved as any)?.slips || {};
+  // Saved distribution history and the per-month slip counter (R18, R21)
+  const distributions: DistributionRecord[] = Array.isArray((saved as any)?.distributions)
+    ? (saved as any).distributions
+    : [];
+  const slipCounters: Record<string, number> = (saved as any)?.slipCounters || {};
 
   // Track reasons for stock additions (for supervisor-visible reasons)
   const stockReasons: Record<Item, string[]> = {
@@ -119,6 +176,10 @@ export function createRationDesk(saved?: DeskData): RationDesk {
 
       const status: Status =
         result.family.status === "not-eligible" ? "not_eligible" : (result.family.status as Status);
+
+      // Save the family so the distribution desk can find it by CNIC.
+      // R10: nothing is saved when a field is invalid (handled above).
+      families[input.cnic] = { ...input, status };
 
       return { ok: true, status };
     },
@@ -170,10 +231,40 @@ export function createRationDesk(saved?: DeskData): RationDesk {
 
     /** Distribute ration to a family by CNIC on a given date */
     distribute(cnic: string, date: string): Result<{ slip: string; package: Record<Item, number> }> {
-      // Get the family
+      // R17: check the CNIC format first, so a malformed CNIC is never
+      // reported as "not registered".
+      const cnicResult = validateCnic(cnic);
+      if (!cnicResult.valid) {
+        return { ok: false, error: cnicResult.message ?? "CNIC must be in format 42101-1234567-1" };
+      }
+
+      // R17: then the family must be registered.
       const family = this.getFamily(cnic);
       if (!family) {
-        return { ok: false, error: `CNIC "${cnic}" is not registered` };
+        return { ok: false, error: "This CNIC is not registered. Register the family first." };
+      }
+
+      // R16: only eligible families get ration. A review family waits for a
+      // supervisor decision; a not eligible family is refused.
+      if (family.status === "review") {
+        return {
+          ok: false,
+          error: "This family is under review. No ration can be given until a supervisor approves.",
+        };
+      }
+      if (family.status === "not_eligible") {
+        return { ok: false, error: "This family is not eligible for ration." };
+      }
+
+      // R18: one ration per family per PKT calendar month. A refused attempt
+      // is not a ration, so it saves nothing and can be retried.
+      const month = date.slice(0, 7);
+      const earlierRation = hasReceivedThisMonth(distributions, cnic, month);
+      if (earlierRation) {
+        return {
+          ok: false,
+          error: `This family already received ration on ${earlierRation.date}, slip ${earlierRation.slip}.`,
+        };
       }
 
       // Determine package size based on family members
@@ -182,29 +273,17 @@ export function createRationDesk(saved?: DeskData): RationDesk {
         return { ok: false, error: "Family members must be at least 1 to receive ration" };
       }
 
-      let rPackage: Record<Item, number>;
-      if (members >= 5) {
-        // Large package
-        rPackage = { flour: 20, rice: 10, sugar: 4, oil: 4, daal: 4 };
-      } else {
-        // Small package (1-4 members)
-        rPackage = { flour: 10, rice: 5, sugar: 2, oil: 2, daal: 2 };
-      }
+      // R19: the package follows family size.
+      const rPackage = getPackageForSize(members);
 
-      // Check if we have enough stock for each item
-      let enoughStock = true;
-      for (const item of ITEMS) {
-        const needed = rPackage[item];
-        const available = stock[item] || 0;
-        if (available < needed) {
-          enoughStock = false;
-          break;
-        }
-      }
-
-      if (!enoughStock) {
-        // Distribution refused: change nothing
-        return { ok: false, error: "Not enough stock for requested package. Stock unchanged." };
+      // R19: all five items must be enough. If any one is short, refuse the
+      // whole distribution and name the short item(s); nothing is deducted.
+      const stockCheck = hasEnoughStock(rPackage, stock);
+      if (!stockCheck.enough) {
+        return {
+          ok: false,
+          error: `Not enough stock for: ${stockCheck.shortItems.join(", ")}. Stock unchanged.`,
+        };
       }
 
       // Reduce stock by package amounts
@@ -216,13 +295,15 @@ export function createRationDesk(saved?: DeskData): RationDesk {
         }
       }
 
-      // Generate a slip number
-      const slipNumber = (slips[cnic] || 0) + 1;
-      slips[cnic] = slipNumber;
+      // R21: issue the next slip for the month (PKT date) and save the record.
+      // Only a successful ration reaches this point, so a refusal leaves the
+      // slip sequence without a gap.
+      const slip = issueSlip(month.replace("-", ""), slipCounters);
+      distributions.push({ slip, cnic, package: rPackage, date });
 
       return {
         ok: true,
-        slip: `Slip-${slipNumber}`,
+        slip,
         package: rPackage,
       };
     },
@@ -249,7 +330,8 @@ export function createRationDesk(saved?: DeskData): RationDesk {
         families: families as Record<string, Family>,
         stock: stock,
         stockReasons,
-        slips: slips as Record<string, number>,
+        distributions,
+        slipCounters,
       };
     },
   };
