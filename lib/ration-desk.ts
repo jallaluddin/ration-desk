@@ -170,10 +170,29 @@ export function createRationDesk(saved?: DeskData): RationDesk {
 
     /** Distribute ration to a family by CNIC on a given date */
     distribute(cnic: string, date: string): Result<{ slip: string; package: Record<Item, number> }> {
-      // Get the family
+      // R17: check the CNIC format first, so a malformed CNIC is never
+      // reported as "not registered".
+      const cnicResult = validateCnic(cnic);
+      if (!cnicResult.valid) {
+        return { ok: false, error: cnicResult.message ?? "CNIC must be in format 42101-1234567-1" };
+      }
+
+      // R17: then the family must be registered.
       const family = this.getFamily(cnic);
       if (!family) {
-        return { ok: false, error: `CNIC "${cnic}" is not registered` };
+        return { ok: false, error: "This CNIC is not registered. Register the family first." };
+      }
+
+      // R16: only eligible families get ration. A review family waits for a
+      // supervisor decision; a not eligible family is refused.
+      if (family.status === "review") {
+        return {
+          ok: false,
+          error: "This family is under review. No ration can be given until a supervisor approves.",
+        };
+      }
+      if (family.status === "not_eligible") {
+        return { ok: false, error: "This family is not eligible for ration." };
       }
 
       // Determine package size based on family members

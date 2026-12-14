@@ -9,9 +9,9 @@
 - [x] 3 (R19): Write tests R19-a to R19-i (Small/Large boundaries, 20 members, exact stock, one item short) | Files: tests/03-distribution-package.test.ts | Done when: 9 tests run and fail for the missing package or stock check
 - [x] 4 (R20): Write tests R20-a to R20-e (stock after Small, after Large, after two Small, unchanged on refusal, exact stock to 0) | Files: tests/03-distribution-package.test.ts | Done when: 5 tests run and fail because stock is not reduced correctly
 - [x] 5 (R21): Write tests R21-a to R21-f (RD-YYYYMM-NNNN, monthly reset, no gap after a refusal, record fields, uniqueness) | Files: tests/03-distribution-slip.test.ts | Done when: 6 tests run and fail because slips are not in the RD-YYYYMM-NNNN form
-- [ ] 6 (R16 to R21): Write the section 5 edge-case tests E1 to E9 | Files: tests/03-distribution-edge.test.ts | Done when: 9 tests exist and fail for the expected reasons
-- [ ] 7 (R17): Implement the CNIC gate: format check first, then registered-family lookup, with the "not registered" message | Files: lib/ration-desk.ts | Done when: R17-a, R17-b and R17-c pass and a refusal changes no stock and no slip
-- [ ] 8 (R16): Implement the status gate with separate "under review" and "not eligible" messages | Files: lib/ration-desk.ts | Done when: R16-a to R16-e pass
+- [x] 6 (R16 to R21): Write the section 5 edge-case tests E1 to E9 | Files: tests/03-distribution-edge.test.ts | Done when: 9 tests exist and fail for the expected reasons
+- [] 7 (R17): Implement the CNIC gate: format check first, then registered-family lookup, with the "not registered" message | Files: lib/ration-desk.ts | Done when: R17-a, R17-b and R17-c pass and a refusal changes no stock and no slip
+- [] 8 (R16): Implement the status gate with separate "under review" and "not eligible" messages | Files: lib/ration-desk.ts | Done when: R16-a to R16-e pass
 - [ ] 9 (R18): Implement the once-per-month check by PKT calendar month and the refusal message showing the earlier date and slip | Files: lib/ration-desk.ts | Done when: R18-a to R18-g pass
 - [ ] 10 (R19): Implement the package by family size and the all-or-nothing stock check that names the short item | Files: lib/ration-desk.ts | Done when: R19-a to R19-i pass
 - [ ] 11 (R20): Subtract all five items only after every gate passes, never letting an item go below 0 | Files: lib/ration-desk.ts | Done when: R20-a to R20-e pass
