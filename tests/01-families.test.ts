@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest"
+import { describe, expect, it } from "vitest";
 import {
   validateHeadOfFamily,
   validateCnic,
@@ -10,9 +10,10 @@ import {
   calculateEligibility,
   maskCnic,
   submitFamily,
+  applySupervisorDecision,
 } from "@/lib/ration-desk"
 
-// R1: Head of family name
+// === R1: Head of family name ===
 describe("R1: Head of family name", () => {
   it("R1-a: Given empty head of family, when submitted, then error message and nothing saved", () => {
     const result = validateHeadOfFamily("")
@@ -26,7 +27,7 @@ describe("R1: Head of family name", () => {
   })
 })
 
-// R2: CNIC format
+// === R2: CNIC format ===
 describe("R2: CNIC format", () => {
   it("R2-a: Given valid CNIC 42101-1234567-1, when validated, then accepted", () => {
     const result = validateCnic("42101-1234567-1")
@@ -52,7 +53,7 @@ describe("R2: CNIC format", () => {
   })
 })
 
-// R3: Phone validation
+// === R3: Phone validation ===
 describe("R3: Phone validation", () => {
   it("R3-a: Given phone 03001234567, when validated, then accepted", () => {
     const result = validatePhone("03001234567")
@@ -78,7 +79,7 @@ describe("R3: Phone validation", () => {
   })
 })
 
-// R4: Area validation
+// === R4: Area validation ===
 describe("R4: Area validation", () => {
   it("R4-a: Given area Korangi, when validated, then accepted", () => {
     const result = validateArea("Korangi")
@@ -92,7 +93,7 @@ describe("R4: Area validation", () => {
   })
 })
 
-// R5: Family members
+// === R5: Family members ===
 describe("R5: Family members", () => {
   it("R5-a: Given members 5, when validated, then accepted", () => {
     const result = validateMembers("5")
@@ -118,7 +119,7 @@ describe("R5: Family members", () => {
   })
 })
 
-// R6: Monthly income
+// === R6: Monthly income ===
 describe("R6: Monthly income", () => {
   it("R6-a: Given income 20000, when validated, then accepted", () => {
     const result = validateIncome("20000")
@@ -138,7 +139,7 @@ describe("R6: Monthly income", () => {
   })
 })
 
-// R7: Duplicate CNIC
+// === R7: Duplicate CNIC ===
 describe("R7: Duplicate CNIC", () => {
   it("R7-a: Given duplicate CNIC 42101-1234567-1, when checked, then detected", () => {
     const result = isCnicDuplicate("42101-1234567-1", ["42101-1234567-1"])
@@ -146,7 +147,7 @@ describe("R7: Duplicate CNIC", () => {
   })
 })
 
-// R8: Eligibility by income per person
+// === R8: Eligibility by income per person ===
 describe("R8: Eligibility by income per person", () => {
   it("R8-a: Given income 30000, members 5 (per person 6000), when calculated, then eligible", () => {
     const result = calculateEligibility(30000, 5)
@@ -161,13 +162,13 @@ describe("R8: Eligibility by income per person", () => {
   it("R8-c: Given income 50000, members 5 (per person 10000), supervisor approves, then eligible", () => {
     const result = calculateEligibility(50000, 5)
     // Supervisor approval flow: approved families become eligible
-    expect(result.category).toBe("eligible")
+    expect(applySupervisorDecision(result.category, "approve")).toBe("eligible")
   })
 
   it("R8-d: Given income 50000, members 5 (per person 10000), supervisor rejects, then not eligible", () => {
     const result = calculateEligibility(50000, 5)
     // Supervisor rejection: families become not eligible
-    expect(result.category).toBe("not-eligible")
+    expect(applySupervisorDecision(result.category, "reject")).toBe("not-eligible")
   })
 
   it("R8-e: Given income 72000, members 5 (per person 14400), when calculated, then not eligible", () => {
@@ -184,17 +185,17 @@ describe("R8: Eligibility by income per person", () => {
   it("R8-g: Given income 48000, members 5 (per person 9600, just below 12000), supervisor approves, then eligible", () => {
     const result = calculateEligibility(48000, 5)
     // Supervisor can approve review families
-    expect(result.category).toBe("eligible")
+    expect(applySupervisorDecision(result.category, "approve")).toBe("eligible")
   })
 
   it("R8-h: Given income 48000, members 5 (per person 9600, just below 12000), supervisor rejects, then not eligible", () => {
     const result = calculateEligibility(48000, 5)
     // Supervisor rejection: families become not eligible
-    expect(result.category).toBe("not-eligible")
+    expect(applySupervisorDecision(result.category, "reject")).toBe("not-eligible")
   })
 })
 
-// R9: CNIC masking
+// === R9: CNIC masking ===
 describe("R9: CNIC masking", () => {
   it("R9-a: Given CNIC 42101-1234567-1, when masked, then shows as 42101-***-*-1", () => {
     const result = maskCnic("42101-1234567-1")
@@ -207,11 +208,11 @@ describe("R9: CNIC masking", () => {
   })
 })
 
-// R10: Form submission with validation errors
+// === R10: Form submission with validation errors ===
 describe("R10: Form submission with validation errors", () => {
   it("R10-a: Given form with validation errors, when submitted, then nothing saved and clear message shown", () => {
     const result = submitFamily({
-      headOfFamily: "",
+      name: "",
       cnic: "invalid",
       phone: "invalid",
       area: "Invalid Area",
