@@ -270,3 +270,81 @@ describe("R15: Stock never goes below 0", () => {
     expect(desk.getStock()).toEqual(before);
   });
 });
+
+describe("Edge cases (Feature 2)", () => {
+  it("rejects a decimal quantity (2.5) and changes nothing", () => {
+    const desk = createRationDesk();
+    desk.addStock("flour", 10);
+    const before = desk.getStock();
+
+    const result = desk.addStock("flour", 2.5);
+
+    expect(result.ok).toBe(false);
+    expect(desk.getStock()).toEqual(before);
+  });
+
+  it("rejects a negative quantity (-5) and changes nothing", () => {
+    const desk = createRationDesk();
+    const before = desk.getStock();
+
+    const result = desk.addStock("flour", -5);
+
+    expect(result.ok).toBe(false);
+    expect(desk.getStock()).toEqual(before);
+  });
+
+  it("rejects an unknown item and changes nothing", () => {
+    const desk = createRationDesk();
+    const before = desk.getStock();
+
+    const result = desk.addStock("cement", 5);
+
+    expect(result.ok).toBe(false);
+    expect(desk.getStock()).toEqual(before);
+  });
+
+  it("names every item that is exactly at its low level", () => {
+    const desk = createRationDesk();
+    desk.addStock("flour", 10);
+    desk.addStock("rice", 5);
+    desk.addStock("sugar", 2);
+    desk.addStock("oil", 2);
+    desk.addStock("daal", 2);
+
+    expect(desk.getLowStockItems()).toEqual(
+      expect.arrayContaining(["flour", "rice", "sugar", "oil", "daal"])
+    );
+  });
+
+  it("hides every warning once each item is one unit above its low level", () => {
+    const desk = createRationDesk();
+    desk.addStock("flour", 11);
+    desk.addStock("rice", 6);
+    desk.addStock("sugar", 3);
+    desk.addStock("oil", 3);
+    desk.addStock("daal", 3);
+
+    expect(desk.getLowStockItems()).toEqual([]);
+  });
+
+  it("refuses distribution to a family with 0 members and changes nothing", () => {
+    const desk = createDeskWithFamily(0);
+    fillStock(desk);
+    const before = desk.getStock();
+
+    const result = desk.distribute(CNIC, "2026-12-14");
+
+    expect(result.ok).toBe(false);
+    expect(desk.getStock()).toEqual(before);
+  });
+
+  it("accumulates stock reductions over consecutive distributions", () => {
+    const desk = createDeskWithFamily(3);
+    fillStock(desk);
+
+    desk.distribute(CNIC, "2026-12-14");
+    desk.distribute(CNIC, "2026-12-15");
+
+    expect(desk.getStock()).toEqual({ flour: 80, rice: 90, sugar: 96, oil: 96, daal: 96 });
+  });
+});

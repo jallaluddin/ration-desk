@@ -178,6 +178,10 @@ export function createRationDesk(saved?: DeskData): RationDesk {
 
       // Determine package size based on family members
       const members = family.members;
+      if (members < 1) {
+        return { ok: false, error: "Family members must be at least 1 to receive ration" };
+      }
+
       let rPackage: Record<Item, number>;
       if (members >= 5) {
         // Large package
