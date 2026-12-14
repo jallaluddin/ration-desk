@@ -1,6 +1,6 @@
 # Spec: (feature name)
 - Feature: 02 Stock
-- Status: Draft
+- Status: Done
 <!-- Draft = being written. Checked = you checked it against the brief. Done = merged. -->
 
 ## 1. Goal

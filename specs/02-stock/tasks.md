@@ -8,4 +8,4 @@
 - [x] 2: Implement stock business logic in lib/ration-desk.ts — done when all R11-R15 functions pass tests
 - [x] 3: Write acceptance tests for R11-R15 in tests/02-stock.test.ts — done when all 32 tests pass
 - [x] 4: Run `npm test` and `npm run build` — done when both are green
-- [ ] Last: set the spec status to Done
+- [x] Last: set the spec status to Done
