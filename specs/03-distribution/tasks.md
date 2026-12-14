@@ -15,6 +15,6 @@
 - [ ] 9 (R18): Implement the once-per-month check by PKT calendar month and the refusal message showing the earlier date and slip | Files: lib/ration-desk.ts | Done when: R18-a to R18-g pass
 - [ ] 10 (R19): Implement the package by family size and the all-or-nothing stock check that names the short item | Files: lib/ration-desk.ts | Done when: R19-a to R19-i pass
 - [ ] 11 (R20): Subtract all five items only after every gate passes, never letting an item go below 0 | Files: lib/ration-desk.ts | Done when: R20-a to R20-e pass
-- [ ] 12 (R21): Implement the per-month slip counter RD-YYYYMM-NNNN, save each distribution record, and persist distributions and counters through getData and createRationDesk(saved) | Files: lib/ration-desk.ts | Done when: R21-a to R21-f pass and a reloaded desk continues the same month sequence
+- [x] 12 (R21): Implement the per-month slip counter RD-YYYYMM-NNNN, save each distribution record, and persist distributions and counters through getData and createRationDesk(saved) | Files: lib/ration-desk.ts | Done when: R21-a to R21-f pass and a reloaded desk continues the same month sequence
 - [ ] 13 (R16 to R21): Make the edge-case suite pass without weakening any test | Files: lib/ration-desk.ts, tests/03-distribution-edge.test.ts | Done when: E1 to E9 pass
 - [ ] Last: run `npm test` and `npm run build` | Files: none | Done when: both are green, then set spec.md status to Done
