@@ -155,7 +155,7 @@ export function createRationDesk(saved?: DeskData): RationDesk {
     /** Distribute ration to a family by CNIC on a given date */
     distribute(cnic: string, date: string): Result<{ slip: string; package: Record<Item, number> }> {
       // Get the family
-      const family = getFamily(cnic);
+      const family = this.getFamily(cnic);
       if (!family) {
         return { ok: false, error: `CNIC "${cnic}" is not registered` };
       }
@@ -202,10 +202,8 @@ export function createRationDesk(saved?: DeskData): RationDesk {
 
       return {
         ok: true,
-        value: {
-          slip: `Slip-${slipNumber}`,
-          package: rPackage,
-        },
+        slip: `Slip-${slipNumber}`,
+        package: rPackage,
       };
     },
 

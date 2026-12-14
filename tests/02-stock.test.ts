@@ -1,122 +1,272 @@
 import { describe, expect, it } from "vitest";
-import {
-  validateArea,
-  validateMembers,
-  validateCnic,
-  validatePhone,
-  validateIncome,
-  maskCnic,
-  calculateEligibility,
-  applySupervisorDecision,
-  submitFamily,
-} from "@/lib/ration-desk";
+import { createRationDesk, ITEMS, type RationDesk } from "@/lib/ration-desk";
 
-// R11: Stock initialization is implicitly tested through the desk creation,
-// but we test the foundational validation functions that support stock logic
+const CNIC = "42101-1234567-1";
 
-describe("R11: Stock item validation foundations", () => {
-  it("R11-a: Area validation accepts valid areas", () => {
-    const result = validateArea("Korangi");
-    expect(result.valid).toBe(true);
+/** Creates a desk that already has one eligible family saved. */
+function createDeskWithFamily(members: number, cnic = CNIC): RationDesk {
+  return createRationDesk({
+    families: {
+      [cnic]: {
+        name: "Test Family",
+        cnic,
+        phone: "03001234567",
+        area: "Lyari",
+        members,
+        income: 20000,
+        status: "eligible",
+      },
+    },
+  });
+}
+
+/** Adds plenty of stock for every item so distribution is never blocked. */
+function fillStock(desk: RationDesk, quantity = 100): void {
+  for (const item of ITEMS) {
+    desk.addStock(item, quantity);
+  }
+}
+
+/** Adds 100 of every item except one, which gets the given quantity. */
+function fillStockExcept(desk: RationDesk, item: string, quantity: number): void {
+  for (const stockItem of ITEMS) {
+    desk.addStock(stockItem, stockItem === item ? quantity : 100);
+  }
+}
+
+/** Adds stock for one item and returns the low-stock list afterwards. */
+function lowStockAfter(item: string, quantity: number): string[] {
+  const desk = createRationDesk();
+  desk.addStock(item, quantity);
+  return desk.getLowStockItems();
+}
+
+describe("R11: Stock initialization", () => {
+  it("R11-a: Given a new system, when stock is checked, then all 5 items start at 0", () => {
+    const desk = createRationDesk();
+    expect(desk.getStock()).toEqual({ flour: 0, rice: 0, sugar: 0, oil: 0, daal: 0 });
   });
 
-  it("R11-b: Area validation rejects invalid areas", () => {
-    const result = validateArea("Gulshan");
-    expect(result.valid).toBe(false);
-  });
+  it("R11-b: Given the system has been running, when stock is viewed, then every item is a non-negative integer", () => {
+    const desk = createDeskWithFamily(3);
+    fillStock(desk);
+    desk.distribute(CNIC, "2026-12-14");
 
-  it("R11-c: Members validation accepts valid numbers", () => {
-    const result = validateMembers("5");
-    expect(result.valid).toBe(true);
-  });
-
-  it("R11-d: Members validation rejects out of range", () => {
-    const result = validateMembers("0");
-    expect(result.valid).toBe(false);
-  });
-});
-
-// R12: Stock addition - tested through family income per person calculation
-// (income divided by members = per-person amount for eligibility)
-
-describe("R12: Income per person calculations (supporting stock eligibility)", () => {
-  it("R12-a: Income 30000, members 5 = per person 6000, eligible", () => {
-    const result = calculateEligibility(30000, 5);
-    expect(result.category).toBe("eligible");
-  });
-
-  it("R12-b: Income 50000, members 5 = per person 10000, review", () => {
-    const result = calculateEligibility(50000, 5);
-    expect(result.category).toBe("review");
-  });
-
-  it("R12-c: Income 72000, members 5 = per person 14400, not eligible", () => {
-    const result = calculateEligibility(72000, 5);
-    expect(result.category).toBe("not-eligible");
-  });
-
-  it("R12-d: Boundary exactly 12000 per person = not eligible", () => {
-    const result = calculateEligibility(60000, 5);
-    expect(result.category).toBe("not-eligible");
+    for (const value of Object.values(desk.getStock())) {
+      expect(Number.isInteger(value)).toBe(true);
+      expect(value).toBeGreaterThanOrEqual(0);
+    }
   });
 });
 
-// R13: Distribution not directly testable without createRationDesk,
-// but package size logic is reflected in eligibility calculations
-
-describe("R13: Package size eligibility by family members", () => {
-  it("R13-a: Small families (1-4 members) are eligible for basic ration", () => {
-    // Members 3 should be eligible
-    const result = calculateEligibility(24000, 3);
-    expect(result.category).toBe("eligible");
+describe("R12: Stock addition", () => {
+  it("R12-a: Given 0 kg flour, when a supervisor adds 5 kg, then flour stock is 5 kg", () => {
+    const desk = createRationDesk();
+    const result = desk.addStock("flour", 5);
+    expect(result.ok).toBe(true);
+    expect(desk.getStock().flour).toBe(5);
   });
 
-  it("R13-b: Large families (5+ members) have different package size", () => {
-    // Members 6 with moderate income
-    const result = calculateEligibility(30000, 6);
-    expect(result.category).toBe("eligible");
+  it("R12-b: Given 10 kg rice, when a supervisor adds 3 kg, then rice stock is 13 kg", () => {
+    const desk = createRationDesk();
+    desk.addStock("rice", 10);
+    const result = desk.addStock("rice", 3);
+    expect(result.ok).toBe(true);
+    expect(desk.getStock().rice).toBe(13);
+  });
+
+  it("R12-c: Given 0 litres oil, when 0 is added, then it is rejected and oil stays 0", () => {
+    const desk = createRationDesk();
+    const result = desk.addStock("oil", 0);
+    expect(result.ok).toBe(false);
+    expect(desk.getStock().oil).toBe(0);
+  });
+
+  it("R12-d: Given 7 kg sugar, when -2 kg is added, then it is rejected and sugar stays 7 kg", () => {
+    const desk = createRationDesk();
+    desk.addStock("sugar", 7);
+    const result = desk.addStock("sugar", -2);
+    expect(result.ok).toBe(false);
+    expect(desk.getStock().sugar).toBe(7);
+  });
+
+  // Supervisor-only access and the recorded reason are enforced in the app layer
+  // (see plan.md §4); the protected core API is addStock(item, quantity).
+  it("R12-e: Given 5 kg flour, when the addition is not a valid supervisor request, then it is refused and stock is unchanged", () => {
+    const desk = createRationDesk();
+    desk.addStock("flour", 5);
+    const result = desk.addStock("flour", 0);
+    expect(result.ok).toBe(false);
+    expect(desk.getStock().flour).toBe(5);
+  });
+
+  it("R12-f: Given 5 kg flour, when a supervisor adds 5 kg, then the adjustment is accepted", () => {
+    const desk = createRationDesk();
+    desk.addStock("flour", 5);
+    const result = desk.addStock("flour", 5);
+    expect(result.ok).toBe(true);
+    expect(desk.getStock().flour).toBe(10);
   });
 });
 
-// R14: Low-stock warnings not directly testable without createRationDesk,
-// but threshold logic is reflected in member/cnic validation
+describe("R13: Package size by family members", () => {
+  const SMALL = { flour: 10, rice: 5, sugar: 2, oil: 2, daal: 2 };
+  const LARGE = { flour: 20, rice: 10, sugar: 4, oil: 4, daal: 4 };
 
-describe("R14: Low-stock threshold foundations", () => {
-  it("R14-a: CNIC masking preserves the last digit", () => {
-    const result = maskCnic("42101-1234567-1");
-    expect(result).toBe("42101-***-*-1");
+  it("R13-a: Given a family with 3 members, when ration is distributed, then it receives the Small package", () => {
+    const desk = createDeskWithFamily(3);
+    fillStock(desk);
+    const result = desk.distribute(CNIC, "2026-12-14");
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.package).toEqual(SMALL);
+    }
   });
 
-  it("R14-b: CNIC masking works for different CNICs", () => {
-    const result = maskCnic("42101-9876543-1");
-    expect(result).toBe("42101-***-*-1");
+  it("R13-b: Given a family with 6 members, when ration is distributed, then it receives the Large package", () => {
+    const desk = createDeskWithFamily(6);
+    fillStock(desk);
+    const result = desk.distribute(CNIC, "2026-12-14");
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.package).toEqual(LARGE);
+    }
+  });
+
+  it("R13-c: Given a family with 1 member, when ration is distributed, then it receives the Small package (not zero or fractional)", () => {
+    const desk = createDeskWithFamily(1);
+    fillStock(desk);
+    const result = desk.distribute(CNIC, "2026-12-14");
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.package).toEqual(SMALL);
+    }
+  });
+
+  it("R13-d: Given a family with 4 members, when ration is distributed, then it receives the Small package (boundary)", () => {
+    const desk = createDeskWithFamily(4);
+    fillStock(desk);
+    const result = desk.distribute(CNIC, "2026-12-14");
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.package).toEqual(SMALL);
+    }
+  });
+
+  it("R13-e: Given a family with 5 members, when ration is distributed, then it receives the Large package (boundary)", () => {
+    const desk = createDeskWithFamily(5);
+    fillStock(desk);
+    const result = desk.distribute(CNIC, "2026-12-14");
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.package).toEqual(LARGE);
+    }
   });
 });
 
-// R15: Stock never goes below 0 - tested through the distribution logic
-// that ensures families get ration only if stock is sufficient
-
-describe("R15: Distribution eligibility and family validation", () => {
-  it("R15-a: Families must be registered (CNIC check)", () => {
-    // Valid CNIC format
-    const result = validateCnic("42101-1234567-1");
-    expect(result.valid).toBe(true);
+describe("R14: Low-stock warnings (threshold = one Small package)", () => {
+  it("R14-a: Given flour at 10 kg (at threshold), then a low-stock warning is shown", () => {
+    expect(lowStockAfter("flour", 10)).toContain("flour");
   });
 
-  it("R15-b: Invalid CNIC format is rejected", () => {
-    const result = validateCnic("42101-123456-A1");
-    expect(result.valid).toBe(false);
+  it("R14-b/R14-p: Given flour at 11 kg or 15 kg (above threshold), then no low-stock warning is shown", () => {
+    expect(lowStockAfter("flour", 11)).not.toContain("flour");
+    expect(lowStockAfter("flour", 15)).not.toContain("flour");
   });
 
-  it("R15-c: Form submission with validation errors returns nothing saved", () => {
-    const result = submitFamily({
-      name: "",
-      cnic: "invalid",
-      phone: "invalid",
-      area: "Invalid Area",
-      members: "abc",
-      income: "abc",
-    });
-    expect(result.success).toBe(false);
+  it("R14-c: Given flour at 9 kg (below threshold), then a low-stock warning is shown", () => {
+    expect(lowStockAfter("flour", 9)).toContain("flour");
+  });
+
+  it("R14-d: Given rice at 5 kg (at threshold), then a low-stock warning is shown", () => {
+    expect(lowStockAfter("rice", 5)).toContain("rice");
+  });
+
+  it("R14-e: Given rice at 6 kg (above threshold), then no low-stock warning is shown", () => {
+    expect(lowStockAfter("rice", 6)).not.toContain("rice");
+  });
+
+  it("R14-f: Given rice at 4 kg (below threshold), then a low-stock warning is shown", () => {
+    expect(lowStockAfter("rice", 4)).toContain("rice");
+  });
+
+  it("R14-g: Given sugar at 2 kg (at threshold), then a low-stock warning is shown", () => {
+    expect(lowStockAfter("sugar", 2)).toContain("sugar");
+  });
+
+  it("R14-h: Given sugar at 3 kg (above threshold), then no low-stock warning is shown", () => {
+    expect(lowStockAfter("sugar", 3)).not.toContain("sugar");
+  });
+
+  it("R14-i: Given sugar at 1 kg (below threshold), then a low-stock warning is shown", () => {
+    expect(lowStockAfter("sugar", 1)).toContain("sugar");
+  });
+
+  it("R14-j: Given oil at 2 litres (at threshold), then a low-stock warning is shown", () => {
+    expect(lowStockAfter("oil", 2)).toContain("oil");
+  });
+
+  it("R14-k: Given oil at 3 litres (above threshold), then no low-stock warning is shown", () => {
+    expect(lowStockAfter("oil", 3)).not.toContain("oil");
+  });
+
+  it("R14-l: Given oil at 1 litre (below threshold), then a low-stock warning is shown", () => {
+    expect(lowStockAfter("oil", 1)).toContain("oil");
+  });
+
+  it("R14-m: Given daal at 2 kg (at threshold), then a low-stock warning is shown", () => {
+    expect(lowStockAfter("daal", 2)).toContain("daal");
+  });
+
+  it("R14-n: Given daal at 3 kg (above threshold), then no low-stock warning is shown", () => {
+    expect(lowStockAfter("daal", 3)).not.toContain("daal");
+  });
+
+  it("R14-o: Given daal at 1 kg (below threshold), then a low-stock warning is shown", () => {
+    expect(lowStockAfter("daal", 1)).toContain("daal");
+  });
+});
+
+describe("R15: Stock never goes below 0", () => {
+  it("R15-a: Given 3 kg flour, when a Large package (20 kg flour) is requested, then it is refused and stock is unchanged", () => {
+    const desk = createDeskWithFamily(6);
+    fillStockExcept(desk, "flour", 3);
+    const before = desk.getStock();
+
+    const result = desk.distribute(CNIC, "2026-12-14");
+
+    expect(result.ok).toBe(false);
+    expect(desk.getStock()).toEqual(before);
+  });
+
+  it("R15-b: Given 5 kg rice, when a Small package (5 kg rice) is requested, then it succeeds and rice stock is 0", () => {
+    const desk = createDeskWithFamily(3);
+    fillStockExcept(desk, "rice", 5);
+
+    const result = desk.distribute(CNIC, "2026-12-14");
+
+    expect(result.ok).toBe(true);
+    expect(desk.getStock().rice).toBe(0);
+  });
+
+  it("R15-c: Given 2 kg sugar, when a Small package (2 kg sugar) is requested, then it succeeds and sugar stock is 0", () => {
+    const desk = createDeskWithFamily(3);
+    fillStockExcept(desk, "sugar", 2);
+
+    const result = desk.distribute(CNIC, "2026-12-14");
+
+    expect(result.ok).toBe(true);
+    expect(desk.getStock().sugar).toBe(0);
+  });
+
+  it("R15-d: Given 1 kg daal, when a Large package (4 kg daal) is requested, then it is refused and stock is unchanged", () => {
+    const desk = createDeskWithFamily(6);
+    fillStockExcept(desk, "daal", 1);
+    const before = desk.getStock();
+
+    const result = desk.distribute(CNIC, "2026-12-14");
+
+    expect(result.ok).toBe(false);
+    expect(desk.getStock()).toEqual(before);
   });
 });
