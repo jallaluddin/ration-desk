@@ -342,8 +342,10 @@ describe("Edge cases (Feature 2)", () => {
     const desk = createDeskWithFamily(3);
     fillStock(desk);
 
+    // R18 allows one ration per family per calendar month, so the second
+    // distribution is in the next month. Both still reduce the same stock.
     desk.distribute(CNIC, "2026-12-14");
-    desk.distribute(CNIC, "2026-12-15");
+    desk.distribute(CNIC, "2027-01-15");
 
     expect(desk.getStock()).toEqual({ flour: 80, rice: 90, sugar: 96, oil: 96, daal: 96 });
   });
