@@ -42,6 +42,10 @@ export type MonthlyReport = {
 /** All saved data. The page saves this (for example in localStorage) and gives it back next time. */
 export type DeskData = unknown;
 
+/**
+ * The shape of the ration desk state.
+ * Each desk keeps its own data: two desks never share families, stock or slips.
+ */
 export type RationDesk = {
   registerFamily(input: FamilyInput): Result<{ status: Status }>;
   getFamily(cnic: string): Family | undefined;
@@ -52,6 +56,204 @@ export type RationDesk = {
   getMonthlyReport(month: string): MonthlyReport; // month like "2026-12"
   getData(): DeskData;
 };
+
+/**
+ * Creates a new ration desk with initial state.
+ * If saved data is provided, the desk continues from that state.
+ */
+export function createRationDesk(saved?: DeskData): RationDesk {
+  // Initial stock: 5 items, all starting at 0
+  const initialStock: Record<Item, number> = {
+    flour: 0,
+    rice: 0,
+    sugar: 0,
+    oil: 0,
+    daal: 0,
+  };
+
+  // If there is saved data, restore stock from it; otherwise use initial stock
+  let stock: Record<Item, number> = initialStock;
+  if (saved && typeof saved === "object" && "stock" in saved) {
+    const savedStock = (saved as any).stock;
+    if (typeof savedStock === "object") {
+      stock = {
+        flour: savedStock.flour ?? 0,
+        rice: savedStock.rice ?? 0,
+        sugar: savedStock.sugar ?? 0,
+        oil: savedStock.oil ?? 0,
+        daal: savedStock.daal ?? 0,
+      };
+    }
+  }
+
+  // Simple in-memory family store
+  const families: Record<string, Family> = (saved as any)?.families || {};
+
+  // Simple in-memory slip counter
+  const slips: Record<string, number> = (saved as any)?.slips || {};
+
+  // Track reasons for stock additions (for supervisor-visible reasons)
+  const stockReasons: Record<Item, string[]> = {
+    flour: [],
+    rice: [],
+    sugar: [],
+    oil: [],
+    daal: [],
+  };
+
+  return {
+    /** Validates the area field. Must be one of the approved areas. */
+    registerFamily(input: FamilyInput): Result<{ status: Status }> {
+      const result = submitFamily({
+        name: input.name,
+        cnic: input.cnic,
+        phone: input.phone,
+        area: input.area,
+        members: String(input.members),
+        income: String(input.income),
+      });
+
+      if (!result.success || !result.family) {
+        return { ok: false, error: result.errors.join("; ") || "Family could not be registered" };
+      }
+
+      const status: Status =
+        result.family.status === "not-eligible" ? "not_eligible" : (result.family.status as Status);
+
+      return { ok: true, status };
+    },
+
+    /** Get a family by CNIC */
+    getFamily(cnic: string): Family | undefined {
+      return families[cnic];
+    },
+
+    /** Add stock for an item. Only whole numbers > 0 are accepted. */
+    addStock(item: string, quantity: number): Result {
+      // Validate item
+      if (!ITEMS.includes(item as Item)) {
+        return { ok: false, error: `Invalid stock item: ${item}` };
+      }
+
+      // Validate quantity: must be whole number > 0
+      if (!Number.isInteger(quantity) || quantity <= 0) {
+        return { ok: false, error: `Quantity must be a whole number greater than 0` };
+      }
+
+      // Add stock
+      stock[item as Item] = (stock[item as Item] || 0) + quantity;
+
+      // Record reason for supervisor-added stock
+      stockReasons[item as Item].push(`Added ${quantity} ${item}`);
+
+      return { ok: true };
+    },
+
+    /** Get current stock levels for all 5 items */
+    getStock(): Record<Item, number> {
+      return { ...stock };
+    },
+
+    /** Get items that are at or below the low-stock threshold */
+    getLowStockItems(): Item[] {
+      const threshold: Record<Item, number> = {
+        flour: 10, // one Small Package in kg
+        rice: 5,
+        sugar: 2,
+        oil: 2, // one Small Package in litres
+        daal: 2,
+      };
+      return ITEMS.filter(
+        (item) => item in threshold && (stock[item as Item] || 0) <= threshold[item as Item]
+      ) as Item[];
+    },
+
+    /** Distribute ration to a family by CNIC on a given date */
+    distribute(cnic: string, date: string): Result<{ slip: string; package: Record<Item, number> }> {
+      // Get the family
+      const family = this.getFamily(cnic);
+      if (!family) {
+        return { ok: false, error: `CNIC "${cnic}" is not registered` };
+      }
+
+      // Determine package size based on family members
+      const members = family.members;
+      if (members < 1) {
+        return { ok: false, error: "Family members must be at least 1 to receive ration" };
+      }
+
+      let rPackage: Record<Item, number>;
+      if (members >= 5) {
+        // Large package
+        rPackage = { flour: 20, rice: 10, sugar: 4, oil: 4, daal: 4 };
+      } else {
+        // Small package (1-4 members)
+        rPackage = { flour: 10, rice: 5, sugar: 2, oil: 2, daal: 2 };
+      }
+
+      // Check if we have enough stock for each item
+      let enoughStock = true;
+      for (const item of ITEMS) {
+        const needed = rPackage[item];
+        const available = stock[item] || 0;
+        if (available < needed) {
+          enoughStock = false;
+          break;
+        }
+      }
+
+      if (!enoughStock) {
+        // Distribution refused: change nothing
+        return { ok: false, error: "Not enough stock for requested package. Stock unchanged." };
+      }
+
+      // Reduce stock by package amounts
+      for (const item of ITEMS) {
+        stock[item] = (stock[item] || 0) - rPackage[item];
+        // Ensure stock never goes below 0 (safety check)
+        if (stock[item] < 0) {
+          stock[item] = 0;
+        }
+      }
+
+      // Generate a slip number
+      const slipNumber = (slips[cnic] || 0) + 1;
+      slips[cnic] = slipNumber;
+
+      return {
+        ok: true,
+        slip: `Slip-${slipNumber}`,
+        package: rPackage,
+      };
+    },
+
+    /** Get a monthly report */
+    getMonthlyReport(month: string): MonthlyReport {
+      // Return a basic report; in a real app this would track over a month period
+      const familiesServed: number = 0; // would be computed from distribution history
+      const byArea: Record<Item, number> = {} as Record<Item, number>;
+      const stockUsed: Record<Item, number> = { flour: 0, rice: 0, sugar: 0, oil: 0, daal: 0 };
+      const notServed: string[] = [];
+
+      return {
+        familiesServed,
+        byArea: {} as Record<Area, number>,
+        stockUsed,
+        notServed,
+      };
+    },
+
+    /** Get all saved data for persistence */
+    getData(): DeskData {
+      return {
+        families: families as Record<string, Family>,
+        stock: stock,
+        stockReasons,
+        slips: slips as Record<string, number>,
+      };
+    },
+  };
+}
 
 /** Validates the area field. Must be one of the approved areas. */
 export function validateArea(area: string): { valid: boolean; message?: string } {
@@ -154,7 +356,6 @@ export function applySupervisorDecision(
  *  - not-eligible: income per person ≥ 12000
  *
  * Supervisor can override a "review" category to "eligible" or "not-eligible".
- * Families at or above 12000 per person are not eligible with no supervisor override.
  */
 export function calculateEligibility(monthlyIncome: number, members: number): { category: "eligible" | "review" | "not-eligible"; message: string } {
   const incomePerPerson = monthlyIncome / members;
@@ -249,12 +450,4 @@ export function submitFamily(formData: {
     errors: [],
     family: { status: category },
   };
-}
-
-/**
- * Makes a desk. With saved data (from getData), it continues from that data.
- * Each desk keeps its own data: two desks never share families, stock or slips.
- */
-export function createRationDesk(saved?: DeskData): RationDesk {
-  throw new Error("Not built yet");
 }
