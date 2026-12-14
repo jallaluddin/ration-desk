@@ -104,7 +104,23 @@ export function createRationDesk(saved?: DeskData): RationDesk {
   return {
     /** Validates the area field. Must be one of the approved areas. */
     registerFamily(input: FamilyInput): Result<{ status: Status }> {
-      return submitFamily(input);
+      const result = submitFamily({
+        name: input.name,
+        cnic: input.cnic,
+        phone: input.phone,
+        area: input.area,
+        members: String(input.members),
+        income: String(input.income),
+      });
+
+      if (!result.success || !result.family) {
+        return { ok: false, error: result.errors.join("; ") || "Family could not be registered" };
+      }
+
+      const status: Status =
+        result.family.status === "not-eligible" ? "not_eligible" : (result.family.status as Status);
+
+      return { ok: true, status };
     },
 
     /** Get a family by CNIC */
@@ -173,8 +189,8 @@ export function createRationDesk(saved?: DeskData): RationDesk {
 
       // Check if we have enough stock for each item
       let enoughStock = true;
-      for (const item of ITEMS as Item[]) {
-        const needed = rPackage[item as Item];
+      for (const item of ITEMS) {
+        const needed = rPackage[item];
         const available = stock[item] || 0;
         if (available < needed) {
           enoughStock = false;
@@ -188,8 +204,8 @@ export function createRationDesk(saved?: DeskData): RationDesk {
       }
 
       // Reduce stock by package amounts
-      for (const item of ITEMS as Item[]) {
-        stock[item] = (stock[item] || 0) - rPackage[item as Item];
+      for (const item of ITEMS) {
+        stock[item] = (stock[item] || 0) - rPackage[item];
         // Ensure stock never goes below 0 (safety check)
         if (stock[item] < 0) {
           stock[item] = 0;
