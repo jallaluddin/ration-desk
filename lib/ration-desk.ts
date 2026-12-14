@@ -78,6 +78,40 @@ function issueSlip(month: string, slipCounters: Record<string, number>): string 
 }
 
 /**
+ * Finds this family's earlier ration in the same PKT calendar month (R18).
+ * `month` is "YYYY-MM". Returns the earlier distribution or nothing.
+ */
+function hasReceivedThisMonth(
+  distributions: DistributionRecord[],
+  cnic: string,
+  month: string
+): DistributionRecord | undefined {
+  return distributions.find(
+    (record) => record.cnic === cnic && record.date.slice(0, 7) === month
+  );
+}
+
+/** The package for a family size: Small for 1 to 4 members, Large for 5 to 20 (R19). */
+function getPackageForSize(members: number): Record<Item, number> {
+  if (members >= 5) {
+    return { flour: 20, rice: 10, sugar: 4, oil: 4, daal: 4 };
+  }
+  return { flour: 10, rice: 5, sugar: 2, oil: 2, daal: 2 };
+}
+
+/**
+ * Checks every one of the five items before a distribution (R19).
+ * All-or-nothing: returns the list of short items when any item is not enough.
+ */
+function hasEnoughStock(
+  rPackage: Record<Item, number>,
+  stock: Record<Item, number>
+): { enough: true } | { enough: false; shortItems: Item[] } {
+  const shortItems = ITEMS.filter((item) => (stock[item] || 0) < rPackage[item]);
+  return shortItems.length === 0 ? { enough: true } : { enough: false, shortItems };
+}
+
+/**
  * Creates a new ration desk with initial state.
  * If saved data is provided, the desk continues from that state.
  */
@@ -218,35 +252,34 @@ export function createRationDesk(saved?: DeskData): RationDesk {
         return { ok: false, error: "This family is not eligible for ration." };
       }
 
+      // R18: one ration per family per PKT calendar month. A refused attempt
+      // is not a ration, so it saves nothing and can be retried.
+      const month = date.slice(0, 7);
+      const earlierRation = hasReceivedThisMonth(distributions, cnic, month);
+      if (earlierRation) {
+        return {
+          ok: false,
+          error: `This family already received ration on ${earlierRation.date}, slip ${earlierRation.slip}.`,
+        };
+      }
+
       // Determine package size based on family members
       const members = family.members;
       if (members < 1) {
         return { ok: false, error: "Family members must be at least 1 to receive ration" };
       }
 
-      let rPackage: Record<Item, number>;
-      if (members >= 5) {
-        // Large package
-        rPackage = { flour: 20, rice: 10, sugar: 4, oil: 4, daal: 4 };
-      } else {
-        // Small package (1-4 members)
-        rPackage = { flour: 10, rice: 5, sugar: 2, oil: 2, daal: 2 };
-      }
+      // R19: the package follows family size.
+      const rPackage = getPackageForSize(members);
 
-      // Check if we have enough stock for each item
-      let enoughStock = true;
-      for (const item of ITEMS) {
-        const needed = rPackage[item];
-        const available = stock[item] || 0;
-        if (available < needed) {
-          enoughStock = false;
-          break;
-        }
-      }
-
-      if (!enoughStock) {
-        // Distribution refused: change nothing
-        return { ok: false, error: "Not enough stock for requested package. Stock unchanged." };
+      // R19: all five items must be enough. If any one is short, refuse the
+      // whole distribution and name the short item(s); nothing is deducted.
+      const stockCheck = hasEnoughStock(rPackage, stock);
+      if (!stockCheck.enough) {
+        return {
+          ok: false,
+          error: `Not enough stock for: ${stockCheck.shortItems.join(", ")}. Stock unchanged.`,
+        };
       }
 
       // Reduce stock by package amounts
@@ -261,8 +294,7 @@ export function createRationDesk(saved?: DeskData): RationDesk {
       // R21: issue the next slip for the month (PKT date) and save the record.
       // Only a successful ration reaches this point, so a refusal leaves the
       // slip sequence without a gap.
-      const month = date.slice(0, 7).replace("-", "");
-      const slip = issueSlip(month, slipCounters);
+      const slip = issueSlip(month.replace("-", ""), slipCounters);
       distributions.push({ slip, cnic, package: rPackage, date });
 
       return {
