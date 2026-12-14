@@ -145,3 +145,49 @@ describe("R19: The package follows family size and must fit in stock", () => {
     expect(result.package).toEqual(LARGE_PACKAGE);
   });
 });
+
+describe("R20: A ration reduces stock", () => {
+  it("R20-a: Given stock 100/50/20/20/20, when a Small package is given, then stock becomes 90/45/18/18/18", () => {
+    const desk = makeDesk();
+
+    accept(desk.distribute(AHMED.cnic, "2026-12-05"));
+
+    expect(desk.getStock()).toEqual({ flour: 90, rice: 45, sugar: 18, oil: 18, daal: 18 });
+  });
+
+  it("R20-b: Given stock 100/50/20/20/20, when a Large package is given, then stock becomes 80/40/16/16/16", () => {
+    const desk = makeDesk({ families: [FATIMA] });
+
+    accept(desk.distribute(FATIMA.cnic, "2026-12-05"));
+
+    expect(desk.getStock()).toEqual({ flour: 80, rice: 40, sugar: 16, oil: 16, daal: 16 });
+  });
+
+  it("R20-c: Given stock 100/50/20/20/20, when two Small packages are given on 2026-12-05, then stock becomes 80/40/16/16/16", () => {
+    const desk = makeDesk({ families: [AHMED, ZAINAB] });
+
+    accept(desk.distribute(AHMED.cnic, "2026-12-05"));
+    accept(desk.distribute(ZAINAB.cnic, "2026-12-05"));
+
+    expect(desk.getStock()).toEqual({ flour: 80, rice: 40, sugar: 16, oil: 16, daal: 16 });
+  });
+
+  it("R20-d: Given daal stock is 0, when any distribution is attempted, then it is refused and stock stays 100/50/20/20/0", () => {
+    const desk = makeDesk({ stock: { daal: 0 } });
+
+    refuse(desk.distribute(AHMED.cnic, "2026-12-05"));
+
+    expect(desk.getStock()).toEqual({ flour: 100, rice: 50, sugar: 20, oil: 20, daal: 0 });
+  });
+
+  it("R20-e: Given stock exactly 10/5/2/2/2, when a Small package is given, then stock becomes 0/0/0/0/0 and never goes below 0", () => {
+    const desk = makeDesk({ stock: SMALL_PACKAGE });
+
+    accept(desk.distribute(AHMED.cnic, "2026-12-05"));
+
+    expect(desk.getStock()).toEqual(NO_STOCK);
+    for (const value of Object.values(desk.getStock())) {
+      expect(value).toBeGreaterThanOrEqual(0);
+    }
+  });
+});
