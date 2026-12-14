@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { createRationDesk, type Family, type Item, type RationDesk } from "@/lib/ration-desk";
+import {
+  createRationDesk,
+  ITEMS,
+  type Family,
+  type Item,
+  type RationDesk,
+} from "@/lib/ration-desk";
+import { loadDesk, saveDesk } from "@/lib/desk-storage";
 
 /**
  * Acceptance tests for Feature 3: Distribution Day (R16 to R21).
@@ -460,6 +467,75 @@ describe("R20: A ration reduces stock", () => {
       expect(value).toBe(0);
       expect(value).toBeGreaterThanOrEqual(0);
     }
+  });
+});
+
+describe("Saved desk", () => {
+  it("Given one page saved a registered family, stock and a slip, when another page loads the desk, then it continues from them", () => {
+    // A small in-memory localStorage so the storage helpers can run in Node.
+    const store = new Map<string, string>();
+    (globalThis as { window?: unknown }).window = {
+      localStorage: {
+        getItem: (key: string) => store.get(key) ?? null,
+        setItem: (key: string, value: string) => {
+          store.set(key, value);
+        },
+      },
+    };
+
+    try {
+      const firstPage = loadDesk();
+      for (const item of ITEMS) {
+        expect(firstPage.addStock(item, 100).ok).toBe(true);
+      }
+      expect(
+        firstPage.registerFamily({
+          name: AHMED.name,
+          cnic: AHMED.cnic,
+          phone: AHMED.phone,
+          area: AHMED.area,
+          members: AHMED.members,
+          income: AHMED.income,
+        }).ok
+      ).toBe(true);
+      expect(accept(firstPage.distribute(AHMED.cnic, "2026-12-05")).slip).toBe("RD-202612-0001");
+      saveDesk(firstPage);
+
+      const secondPage = loadDesk();
+
+      expect(secondPage.getFamily(AHMED.cnic)).toBeDefined();
+      expect(secondPage.getStock()).toEqual({ flour: 90, rice: 95, sugar: 98, oil: 98, daal: 98 });
+      const data = secondPage.getData() as { slipCounters?: Record<string, number> };
+      expect(data.slipCounters?.["202612"]).toBe(1);
+    } finally {
+      delete (globalThis as { window?: unknown }).window;
+    }
+  });
+});
+
+describe("Full flow: registering to slip", () => {
+  it("Given a family registered at the desk, when ration is given, then a slip is issued", () => {
+    const desk = createRationDesk({
+      stock: { flour: 100, rice: 50, sugar: 20, oil: 20, daal: 20 },
+    });
+
+    const registered = desk.registerFamily({
+      name: AHMED.name,
+      cnic: AHMED.cnic,
+      phone: AHMED.phone,
+      area: AHMED.area,
+      members: AHMED.members,
+      income: AHMED.income,
+    });
+
+    expect(registered.ok).toBe(true);
+    expect(desk.getFamily(AHMED.cnic)).toBeDefined();
+
+    const result = accept(desk.distribute(AHMED.cnic, "2026-12-05"));
+
+    expect(result.slip).toBe("RD-202612-0001");
+    expect(result.package).toEqual(SMALL);
+    expect(saved(desk).distributions).toHaveLength(1);
   });
 });
 

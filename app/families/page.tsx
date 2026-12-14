@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   validateHeadOfFamily,
   validateCnic,
@@ -11,7 +11,10 @@ import {
   calculateEligibility,
   maskCnic,
   submitFamily,
+  type Family,
+  type RationDesk,
 } from "@/lib/ration-desk";
+import { useDesk } from "@/components/use-desk";
 
 interface FamilyFormValues {
   name: string;
@@ -39,7 +42,20 @@ interface RegisteredFamily {
   status: "eligible" | "review" | "not_eligible";
 }
 
+/** The families saved in the desk, with the CNIC masked for the screen (R9). */
+function listFamilies(desk: RationDesk): RegisteredFamily[] {
+  const data = desk.getData() as { families?: Record<string, Family> };
+  return Object.values(data.families ?? {}).map((family) => ({
+    name: family.name,
+    cnic: maskCnic(family.cnic),
+    area: family.area,
+    members: family.members,
+    status: family.status,
+  }));
+}
+
 export default function FamiliesPage() {
+  const { desk, save } = useDesk();
   const [form, setForm] = useState<FamilyFormValues>({
     name: "",
     cnic: "",
@@ -53,6 +69,11 @@ export default function FamiliesPage() {
   const [submitted, setSubmitted] = useState<boolean>(false);
   const [familyStatus, setFamilyStatus] = useState<"eligible" | "review" | "not_eligible" | null>(null);
   const [familyList, setFamilyList] = useState<RegisteredFamily[]>([]);
+
+  // The saved desk arrives after mount; show the families already registered.
+  useEffect(() => {
+    setFamilyList(listFamilies(desk));
+  }, [desk]);
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
     const { name, value } = e.target;
@@ -89,21 +110,27 @@ export default function FamiliesPage() {
       return;
     }
 
-    // Registration successful - show eligibility status
-    const status = result.family!.status as "eligible" | "review" | "not_eligible";
-    setFamilyStatus(status);
-    setSubmitted(true);
-
-    // Add to family list (in a real app, this would be saved to a database)
-    const newFamily: RegisteredFamily = {
+    // Registration successful - save the family in the shared desk so the
+    // distribution page can find it by CNIC.
+    const registered = desk.registerFamily({
       name: form.name,
-      cnic: maskCnic(form.cnic),
+      cnic: form.cnic,
+      phone: form.phone,
       area: form.area,
       members: Number(form.members),
-      status,
-    };
+      income: Number(form.income),
+    });
 
-    setFamilyList(prev => [...prev, newFamily]);
+    if (!registered.ok) {
+      setErrors({ cnic: registered.error });
+      setSubmitted(false);
+      return;
+    }
+
+    save();
+    setFamilyStatus(registered.status);
+    setSubmitted(true);
+    setFamilyList(listFamilies(desk));
 
     // Reset form after a moment
     setTimeout(() => {

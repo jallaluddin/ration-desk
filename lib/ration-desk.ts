@@ -177,6 +177,10 @@ export function createRationDesk(saved?: DeskData): RationDesk {
       const status: Status =
         result.family.status === "not-eligible" ? "not_eligible" : (result.family.status as Status);
 
+      // Save the family so the distribution desk can find it by CNIC.
+      // R10: nothing is saved when a field is invalid (handled above).
+      families[input.cnic] = { ...input, status };
+
       return { ok: true, status };
     },
 
