@@ -4,7 +4,7 @@
 
 > Each task takes 30 minutes or less. Write tests before code. Tick [x] only when the check passes.
 
-- [ ] 1 (R16, R17): Create shared fixtures (Ahmed Khan eligible 3 members, Bilal Ahmed review 6 members, Sana Malik not eligible 2 members, unregistered CNIC) and write tests R16-a to R16-e and R17-a to R17-c | Files: tests/03-distribution-helpers.ts, tests/03-distribution-eligibility.test.ts | Done when: 8 tests run and fail because the checks are missing, not because of setup errors, and each failure names its criterion
+- [x] 1 (R16, R17): Create shared fixtures (Ahmed Khan eligible 3 members, Bilal Ahmed review 6 members, Sana Malik not eligible 2 members, unregistered CNIC) and write tests R16-a to R16-e and R17-a to R17-c | Files: tests/03-distribution-helpers.ts, tests/03-distribution-eligibility.test.ts | Done when: 8 tests run and fail because the checks are missing, not because of setup errors, and each failure names its criterion
 - [ ] 2 (R18): Write tests R18-a to R18-g, including the 2026-12-31 23:59 and 2027-01-01 00:01 PKT boundary and the no-ration-on-refusal retry | Files: tests/03-distribution-month.test.ts | Done when: 7 tests run and fail for the missing once-a-month check
 - [ ] 3 (R19): Write tests R19-a to R19-i (Small/Large boundaries, 20 members, exact stock, one item short) | Files: tests/03-distribution-package.test.ts | Done when: 9 tests run and fail for the missing package or stock check
 - [ ] 4 (R20): Write tests R20-a to R20-e (stock after Small, after Large, after two Small, unchanged on refusal, exact stock to 0) | Files: tests/03-distribution-package.test.ts | Done when: 5 tests run and fail because stock is not reduced correctly
