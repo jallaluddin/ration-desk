@@ -1,7 +1,7 @@
 # Spec: 04 Report
 
 - Feature: 04 Report (rules R22 to R26)
-- Status: Checked
+- Status: Done
 <!-- Draft = being written. Checked = you checked it against the brief. Done = merged. -->
 
 > A spec says WHAT and WHY. Do not write code, file names or libraries here.
@@ -111,10 +111,11 @@ Rations used below, unless a criterion says otherwise: Ahmed Khan Small on 2026-
 |---|---|
 | 7.1 The desk keeps no registration date. Should a family registered after the selected month appear in that month's not-served list? | Not answered yet — ask the client. |
 | 7.2 The desk keeps no history of status changes. Should the not-served list use the family's status today or its status during the selected month? | Not answered yet — ask the client. |
-| 7.3 Should the CSV keep the full CNIC for desk records, or the masked CNIC only? | Not answered yet — this spec uses the masked CNIC only (R9 and data protection). Confirm with the client. |
+| 7.3 Should the CSV keep the full CNIC for desk records, or the masked CNIC only? | Answered by the owner on 2026-12-15: masked CNIC only, in the R9 form `42101-*******-1`. `maskCnic` was changed to that form and the two Feature 1 masking tests were updated to match. |
 | 7.4 Should the CSV also list every ration (slip number, date, family), or only the R22–R25 figures? | Not answered yet — this spec reports only the R22–R25 figures. |
 | 7.5 Which month should the screen open on? | Not answered yet — this spec opens on the current PKT month. |
 | 7.6 What should the report do if it is given an invalid month (for example 2026-13)? | Not answered yet — ask the client. |
 
 ## 8. Change log
 - v1 (2026-12-15): first version, based on CLIENT-BRIEF.md (R22–R26), the assignment's Feature 4 screen requirements, and the 01–03 specs. Decisions recorded here: the month picker opens on the current PKT month; the CSV parts, columns and file name; masked CNIC only on screen and in the CSV; not-served list in registration order using current status; other months never count.
+- v2 (2026-12-15): the owner confirmed the masking form (question 7.3): `maskCnic` now returns `42101-*******-1` (R9), and the two Feature 1 masking tests were updated to match.

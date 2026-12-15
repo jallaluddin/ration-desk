@@ -373,7 +373,13 @@ describe("R25: Eligible families not served", () => {
   });
 
   it("R25-b: Given Ahmed's only ration was in November, when December is shown, then Ahmed is in the not-served list", () => {
-    expect(makeDesk().getMonthlyReport("2026-12").notServed).toContain(AHMED.cnic);
+    // The shared fixtures give Ahmed a December ration too, so this case
+    // removes it: Ahmed's only ration is the November one.
+    const desk = makeDesk({
+      distributions: ALL_DISTRIBUTIONS.filter((record) => record !== DEC_AHMED),
+    });
+
+    expect(desk.getMonthlyReport("2026-12").notServed).toContain(AHMED.cnic);
   });
 
   it("R25-c: Given Ahmed, Fatima and Bilal were served in December, when the list is shown, then none of them is in it", () => {
@@ -674,5 +680,87 @@ describe("R26: Download the report as CSV", () => {
     const cell = firstCell(row ?? "");
     expect([..."=+-@"]).not.toContain(cell[0]);
     expect(cell).toContain("Sum(A1:A2)");
+  });
+});
+
+/* ------------------------------------------------------------------ */
+/* Edge cases from the spec (E1 to E4)                                 */
+/* ------------------------------------------------------------------ */
+
+// A fictional family registered after the shared six.
+const LATE_FAMILY: Family = {
+  name: "Late Family",
+  cnic: "42101-7777777-7",
+  phone: "03061234567",
+  area: "Korangi",
+  members: 2,
+  income: 5000,
+  status: "eligible",
+};
+
+describe("Edge cases", () => {
+  it("E1: Given a future month, when shown, then every figure is 0 and every eligible family is listed", () => {
+    const report = makeDesk().getMonthlyReport("2027-06");
+
+    expect(report.familiesServed).toBe(0);
+    expect(report.byArea).toEqual({
+      "Naya Nazimabad": 0,
+      Orangi: 0,
+      Korangi: 0,
+      Lyari: 0,
+      Malir: 0,
+    });
+    expect(report.stockUsed).toEqual(EMPTY_STOCK_USED);
+    expect(report.notServed).toEqual([
+      AHMED.cnic,
+      BILAL.cnic,
+      FATIMA.cnic,
+      IMRAN.cnic,
+      ZAINAB.cnic,
+    ]);
+  });
+
+  it("E2: Given no families are registered, when the report is shown, then it is all zeros with an empty list", () => {
+    const report = makeDesk({ families: [], distributions: [] }).getMonthlyReport("2026-12");
+
+    expect(report.familiesServed).toBe(0);
+    for (const area of AREAS) {
+      expect(report.byArea[area]).toBe(0);
+    }
+    for (const item of ITEMS) {
+      expect(report.stockUsed[item]).toBe(0);
+    }
+    expect(report.notServed).toEqual([]);
+    // The clear empty-list message is shown by /report.
+  });
+
+  it("E3: Given two families with the same masked CNIC, when shown, then both rows are kept with their names", async () => {
+    const twin: Family = { ...AHMED, name: "Twin Family", cnic: "42101-9999999-1" };
+    const desk = makeDesk({ families: [AHMED, twin], distributions: [] });
+
+    expect(maskCnic(AHMED.cnic)).toBe(maskCnic(twin.cnic));
+
+    const report = desk.getMonthlyReport("2026-09");
+    expect(report.notServed).toEqual([AHMED.cnic, twin.cnic]);
+
+    const { buildReportCsv } = await loadCsv();
+    const families = { [AHMED.cnic]: AHMED, [twin.cnic]: twin };
+    const lines = csvLines(buildReportCsv("2026-09", report, families).content);
+    const nameStart = lines.indexOf("Name,CNIC");
+
+    expect(lines.slice(nameStart + 1)).toEqual([
+      `Ahmed Khan,${maskCnic(AHMED.cnic)}`,
+      `Twin Family,${maskCnic(twin.cnic)}`,
+    ]);
+  });
+
+  it("E4: Given a family registered or approved after the month, when an earlier month is shown, then it is listed (current status, questions 7.1 and 7.2)", () => {
+    const desk = makeDesk({ families: [...ALL_FAMILIES, LATE_FAMILY] });
+    const october = desk.getMonthlyReport("2026-10");
+
+    // No registration date is saved, so a family registered later is still listed.
+    expect(october.notServed).toContain(LATE_FAMILY.cnic);
+    // Bilal was approved in December 2026, but the desk keeps no status history.
+    expect(october.notServed).toContain(BILAL.cnic);
   });
 });

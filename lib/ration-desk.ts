@@ -111,6 +111,50 @@ function hasEnoughStock(
   return shortItems.length === 0 ? { enough: true } : { enough: false, shortItems };
 }
 
+/** The saved rations dated in one PKT calendar month (R22). */
+function rationsInMonth(distributions: DistributionRecord[], month: string): DistributionRecord[] {
+  return distributions.filter((record) => record.date.slice(0, 7) === month);
+}
+
+/** How many distinct families received ration in the month (R22; one ration per family per month, R18). */
+function countFamiliesServed(rations: DistributionRecord[]): number {
+  return new Set(rations.map((record) => record.cnic)).size;
+}
+
+/** Families served in each area, with all five areas present, 0 included (R23). */
+function countByArea(
+  rations: DistributionRecord[],
+  families: Record<string, Family>
+): Record<Area, number> {
+  const byArea = Object.fromEntries(AREAS.map((area) => [area, 0])) as Record<Area, number>;
+  for (const record of rations) {
+    const family = families[record.cnic];
+    if (family && AREAS.includes(family.area as Area)) {
+      byArea[family.area as Area] += 1;
+    }
+  }
+  return byArea;
+}
+
+/** Package items handed out in the month, with all five items present, 0 included (R24). */
+function sumStockUsed(rations: DistributionRecord[]): Record<Item, number> {
+  const stockUsed = Object.fromEntries(ITEMS.map((item) => [item, 0])) as Record<Item, number>;
+  for (const record of rations) {
+    for (const item of ITEMS) {
+      stockUsed[item] += record.package[item] ?? 0;
+    }
+  }
+  return stockUsed;
+}
+
+/** Eligible families with no ration in the month, as CNICs in registration order (R25). */
+function listNotServed(families: Record<string, Family>, rations: DistributionRecord[]): string[] {
+  const served = new Set(rations.map((record) => record.cnic));
+  return Object.values(families)
+    .filter((family) => family.status === "eligible" && !served.has(family.cnic))
+    .map((family) => family.cnic);
+}
+
 /**
  * Creates a new ration desk with initial state.
  * If saved data is provided, the desk continues from that state.
@@ -308,19 +352,15 @@ export function createRationDesk(saved?: DeskData): RationDesk {
       };
     },
 
-    /** Get a monthly report */
+    /** Get the monthly report for one PKT calendar month (R22 to R25). */
     getMonthlyReport(month: string): MonthlyReport {
-      // Return a basic report; in a real app this would track over a month period
-      const familiesServed: number = 0; // would be computed from distribution history
-      const byArea: Record<Item, number> = {} as Record<Item, number>;
-      const stockUsed: Record<Item, number> = { flour: 0, rice: 0, sugar: 0, oil: 0, daal: 0 };
-      const notServed: string[] = [];
+      const rations = rationsInMonth(distributions, month);
 
       return {
-        familiesServed,
-        byArea: {} as Record<Area, number>,
-        stockUsed,
-        notServed,
+        familiesServed: countFamiliesServed(rations),
+        byArea: countByArea(rations, families),
+        stockUsed: sumStockUsed(rations),
+        notServed: listNotServed(families, rations),
       };
     },
 
@@ -359,11 +399,11 @@ export function validateMembers(members: string): { valid: boolean; message?: st
     message: "Family members must be a whole number between 1 and 20",
   };
 }
-/** Hides the middle of a CNIC: "42101-1234567-1" becomes "42101-***-*-1". */
+/** Hides the middle of a CNIC (R9): "42101-1234567-1" becomes "42101-*******-1". */
 export function maskCnic(cnic: string): string {
   // CNIC format: 5 digits - 7 digits - 1 digit (checksum)
-  // Always mask middle 7 digits, always show "-1" at the end
-  return cnic.replace(/^(\d{5})-\d{7}-\d{1}$/, "$1-***-*-1");
+  // Keep the area code and the last digit, hide the middle 7 digits.
+  return cnic.replace(/^(\d{5})-\d{7}-(\d)$/, "$1-*******-$2");
 }
 
 /** Validates the head of family name. Must not be empty. */

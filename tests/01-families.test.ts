@@ -197,14 +197,14 @@ describe("R8: Eligibility by income per person", () => {
 
 // === R9: CNIC masking ===
 describe("R9: CNIC masking", () => {
-  it("R9-a: Given CNIC 42101-1234567-1, when masked, then shows as 42101-***-*-1", () => {
+  it("R9-a: Given CNIC 42101-1234567-1, when masked, then shows as 42101-*******-1", () => {
     const result = maskCnic("42101-1234567-1")
-    expect(result).toBe("42101-***-*-1")
+    expect(result).toBe("42101-*******-1")
   })
 
-  it("R9-b: Given CNIC 42101-9876543-1, when masked, then shows as 42101-***-*-1", () => {
+  it("R9-b: Given CNIC 42101-9876543-1, when masked, then shows as 42101-*******-1", () => {
     const result = maskCnic("42101-9876543-1")
-    expect(result).toBe("42101-***-*-1")
+    expect(result).toBe("42101-*******-1")
   })
 })
 
