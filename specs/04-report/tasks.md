@@ -1,9 +1,23 @@
-# Tasks: (feature name)
+# Tasks: 04 Report
 
-- Plan: specs/(folder)/plan.md
+- Plan: specs/04-report/plan.md
 
 > Each task takes 30 minutes or less. Write tests before code. Tick [x] only when the check passes.
 
-- [ ] 1 (R_): ... | Files: ... | Done when: ...
-- [ ] 2 (R_): ... | Files: ... | Done when: ...
-- [ ] Last: run `npm test` and `npm run build`, set the spec status to Done | Done when: both are green
+- [ ] 1 (R22): Add the shared fictional fixtures (six families in registration order, saved rations for Nov 2026, Dec 2026 and Jan 2027, a helper that builds a desk from them) and write tests R22-a to R22-i | Files: tests/04-report.test.ts | Done when: 9 tests run and fail because getMonthlyReport returns 0 / an empty report for every month, and each failure names its criterion
+- [ ] 2 (R23): Write tests R23-a to R23-e (five areas in fixed order, zero area still shown, areas add up, zero month, 0 vs exactly 1) | Files: tests/04-report.test.ts | Done when: 5 tests run and fail because byArea is empty
+- [ ] 3 (R24): Write tests R24-a to R24-i (December, January, added stock is not used, previous month excluded, zero month, at/just below/just above one package, mixed packages) | Files: tests/04-report.test.ts | Done when: 9 tests run and fail because stockUsed is all zero
+- [ ] 4 (R25): Write tests R25-a to R25-i (order, previous month, served families, review and not eligible, approved family, name and masked CNIC, empty, one, everyone) | Files: tests/04-report.test.ts | Done when: 9 tests run and fail because notServed is empty (R25-f may fail on the masking form until task 12)
+- [ ] 5 (R26): Write tests R26-a to R26-f for the CSV builder (file name, full December content, zero month, no full CNIC, comma in a name, month change) | Files: tests/04-report.test.ts | Done when: 6 tests run and fail because lib/report-csv.ts does not exist yet
+- [ ] 6 (R26): Write tests R26-g to R26-k (empty not-served part keeps headings, many rows in order, zeros never blank, repeated download identical, formula-like name stays text) | Files: tests/04-report.test.ts | Done when: 5 tests run and fail for the same missing CSV builder
+- [ ] 7 (R22 to R26): Write the extra edge-case tests E1 to E4 (future month, no families, same masked CNIC, family registered or approved after the month) | Files: tests/04-report.test.ts | Done when: 4 tests run and fail for the expected reasons, not because of fixture errors
+- [ ] 8 (R22): Implement the month filter (`date.slice(0, 7)` = selected month) and familiesServed (distinct CNICs) inside getMonthlyReport | Files: lib/ration-desk.ts | Done when: R22-a to R22-i pass and getMonthlyReport still has the same signature and MonthlyReport return type
+- [ ] 9 (R23): Implement byArea with all five areas in AREAS order, zeros included, counting each family in its saved area | Files: lib/ration-desk.ts | Done when: R23-a to R23-e pass
+- [ ] 10 (R24): Implement stockUsed by adding the package quantities of the month's rations for all five items | Files: lib/ration-desk.ts | Done when: R24-a to R24-i pass
+- [ ] 11 (R25): Implement notServed: eligible families with no ration in the month, in registration order, returned as CNICs | Files: lib/ration-desk.ts | Done when: R25-a, R25-b, R25-c, R25-d, R25-e, R25-g, R25-h and R25-i pass
+- [ ] 12 (R9, R25, R26): Ask the owner about the masking conflict; if approved, change maskCnic to `42101-*******-1`, update the two R9 expectations in Feature 1, and record the answer in the spec | Files: lib/ration-desk.ts, tests/01-families.test.ts, specs/04-report/spec.md | Done when: the owner's answer is written down and R25-f and R26-d pass with no full CNIC shown
+- [ ] 13 (R26): Implement lib/report-csv.ts: the four parts in fixed order, zeros, masked CNICs, quoting for comma/quote/newline, formula-safe cells and `ration-report-YYYY-MM.csv` | Files: lib/report-csv.ts | Done when: R26-a to R26-k pass
+- [ ] 14 (R22 to R26): Make the edge-case suite pass without weakening any earlier test | Files: lib/ration-desk.ts, lib/report-csv.ts | Done when: E1 to E4 pass and the whole 04-report suite is green
+- [ ] 15 (R22 to R26): Build the `/report` page with the month picker (current PKT month), families served, the 5-row area table, the 5-row stock table with units, the not-served list with name, masked CNIC and the empty message, and the Download CSV button | Files: app/report/page.tsx | Done when: /report shows the same numbers as the tests for 2026-12, 2026-11 and a zero month, and the button downloads ration-report-YYYY-MM.csv
+- [ ] 16 (R26): Check the downloaded file by hand in Excel for a normal month and a zero month: four parts, same numbers as the screen, one value per cell, comma and formula-like names safe, no full CNIC | Files: none | Done when: every check passes on the real machine (note any Excel separator problem in the plan risks)
+- [ ] Last: run `npm test` and `npm run build`, set the spec status to Done | Files: specs/04-report/spec.md | Done when: both are green
