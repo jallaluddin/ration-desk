@@ -4,8 +4,8 @@
 
 > Each task takes 30 minutes or less. Write tests before code. Tick [x] only when the check passes.
 
-- [ ] 1 (R22): Add the shared fictional fixtures (six families in registration order, saved rations for Nov 2026, Dec 2026 and Jan 2027, a helper that builds a desk from them) and write tests R22-a to R22-i | Files: tests/04-report.test.ts | Done when: 9 tests run and fail because getMonthlyReport returns 0 / an empty report for every month, and each failure names its criterion
-- [ ] 2 (R23): Write tests R23-a to R23-e (five areas in fixed order, zero area still shown, areas add up, zero month, 0 vs exactly 1) | Files: tests/04-report.test.ts | Done when: 5 tests run and fail because byArea is empty
+- [x] 1 (R22): Add the shared fictional fixtures (six families in registration order, saved rations for Nov 2026, Dec 2026 and Jan 2027, a helper that builds a desk from them) and write tests R22-a to R22-i | Files: tests/04-report.test.ts | Done when: 9 tests run and fail because getMonthlyReport returns 0 / an empty report for every month, and each failure names its criterion
+- [x] 2 (R23): Write tests R23-a to R23-e (five areas in fixed order, zero area still shown, areas add up, zero month, 0 vs exactly 1) | Files: tests/04-report.test.ts | Done when: 5 tests run and fail because byArea is empty
 - [ ] 3 (R24): Write tests R24-a to R24-i (December, January, added stock is not used, previous month excluded, zero month, at/just below/just above one package, mixed packages) | Files: tests/04-report.test.ts | Done when: 9 tests run and fail because stockUsed is all zero
 - [ ] 4 (R25): Write tests R25-a to R25-i (order, previous month, served families, review and not eligible, approved family, name and masked CNIC, empty, one, everyone) | Files: tests/04-report.test.ts | Done when: 9 tests run and fail because notServed is empty (R25-f may fail on the masking form until task 12)
 - [ ] 5 (R26): Write tests R26-a to R26-f for the CSV builder (file name, full December content, zero month, no full CNIC, comma in a name, month change) | Files: tests/04-report.test.ts | Done when: 6 tests run and fail because lib/report-csv.ts does not exist yet
